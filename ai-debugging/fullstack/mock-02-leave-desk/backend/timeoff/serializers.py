@@ -1,3 +1,5 @@
+# Business logic: converts an Employee into the API shape: id, name, username, department,
+# and balance_days. Values are passed through unchanged.
 def employee_to_dict(employee):
     return {
         "id": employee.id,
@@ -8,6 +10,10 @@ def employee_to_dict(employee):
     }
 
 
+# Business logic: converts a LeaveRequest into the API shape. Dates are ISO strings.
+# decided_at is an ISO string, or None if the request has not been decided. employee_name
+# and department come from the linked employee. days is the stored value, not recalculated
+# here.
 def leave_to_dict(leave):
     return {
         "id": leave.id,
