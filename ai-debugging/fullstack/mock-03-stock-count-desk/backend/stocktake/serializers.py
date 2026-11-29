@@ -1,3 +1,4 @@
+# Purpose: converts a session to the JSON shape the API returns. Dates become ISO strings (None when unset); line_count is the number of count lines in the session.
 def session_to_dict(session):
     return {
         "id": session.id,
@@ -15,6 +16,7 @@ def session_to_dict(session):
     }
 
 
+# Purpose: converts a count line to the JSON shape the API returns, including the product's sku and name.
 def line_to_dict(line):
     return {
         "id": line.id,
@@ -28,6 +30,7 @@ def line_to_dict(line):
     }
 
 
+# Purpose: the session's JSON plus its count lines, listed in sku order (A to Z).
 def session_detail_to_dict(session):
     data = session_to_dict(session)
     lines = session.lines.select_related("product").order_by("product__sku")

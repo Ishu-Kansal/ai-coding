@@ -1,14 +1,19 @@
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from .models import CountSession
 
+# Maps each allowed sort option to its database ordering. Ties are broken by id.
 SORTS = {
     "scheduled": ("scheduled_for", "id"),
     "scheduled_desc": ("-scheduled_for", "id"),
-    "location": ("location", "id"),
+    "location": (Lower("location"), "id"),
 }
 
 
+# Business: narrows the session list by the requested filters. With no status filter, voided sessions are excluded.
+# Location is an exact match ignoring case; assigned_to is an exact match.
+# scheduled_from/scheduled_to bound scheduled_for; q is a case-insensitive text match on location or note.
 def filter_sessions(params):
     sessions = CountSession.objects.all()
     if params["status"]:
@@ -22,7 +27,7 @@ def filter_sessions(params):
     if params["scheduled_from"]:
         sessions = sessions.filter(scheduled_for__gte=params["scheduled_from"])
     if params["scheduled_to"]:
-        sessions = sessions.filter(scheduled_for__lt=params["scheduled_to"])
+        sessions = sessions.filter(scheduled_for__lte=params["scheduled_to"])
     if params["q"]:
         sessions = sessions.filter(
             Q(location__icontains=params["q"]) | Q(note__icontains=params["q"])
@@ -30,6 +35,7 @@ def filter_sessions(params):
     return sessions
 
 
+# Purpose: applies the filters and sort, then returns the requested page of sessions, the total number of matches, and the page count (rounded up).
 def list_page(params):
     sessions = filter_sessions(params).order_by(*SORTS[params["sort"]])
     total = sessions.count()

@@ -4,6 +4,9 @@ from django.db.models.functions import Coalesce
 from .models import CountLine
 
 
+# Business: shortage report. Takes count lines from approved sessions scheduled between start and end, grouped by location.
+# Totals sessions, lines, net units (sum of variance), shortage units and shortage value (shortfall times unit cost).
+# Only lines with negative variance count toward shortage. Sorted by largest shortage value first, then location A to Z.
 def location_summary(start, end):
     """Shortage report for approved sessions scheduled between start and end."""
     short = Q(variance__lt=0)
@@ -18,7 +21,7 @@ def location_summary(start, end):
             net_units=Sum("variance"),
             shortage_units=Coalesce(Sum(-F("variance"), filter=short), 0),
             shortage_value_cents=Coalesce(
-                Sum(F("variance") * F("product__unit_cost_cents"), filter=short), 0
+                Sum(-F("variance") * F("product__unit_cost_cents"), filter=short), 0
             ),
         )
     )
@@ -33,5 +36,5 @@ def location_summary(start, end):
         }
         for row in rows
     ]
-    result.sort(key=lambda row: (-row["shortage_value_cents"], row["location"]))
+    result.sort(key=lambda row: (-row["shortage_value_cents"], row["location"].lower()))
     return result

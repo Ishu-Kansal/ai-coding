@@ -7,10 +7,12 @@ from . import approval, conflicts, counts, queries, reports, serializers, valida
 from .models import CountSession, Product
 
 
+# Business: the acting staff member is named in the X-Staff header; defaults to "system" when the header is missing.
 def get_actor(request):
     return request.headers.get("X-Staff", "system")
 
 
+# Purpose: parses the JSON request body into a dict; raises ValidationFailed for invalid JSON or a body that is not a JSON object.
 def parse_body(request):
     try:
         data = json.loads(request.body or b"{}")
@@ -21,14 +23,19 @@ def parse_body(request):
     return data
 
 
+# Purpose: builds the standard {"error": message} JSON response with the given HTTP status (default 400).
 def error(message, status=400):
     return JsonResponse({"error": message}, status=status)
 
 
+# Purpose: looks up a CountSession by its id; returns None when no such session exists.
 def find_session(session_id):
     return CountSession.objects.filter(pk=session_id).first()
 
 
+# Endpoint /api/sessions/. GET lists sessions. POST schedules a new open count session for a location.
+# The input is validated first, and a location that already has an open or submitted session is rejected (409).
+# The assigned counter defaults to the acting user.
 @require_http_methods(["GET", "POST"])
 def session_collection(request):
     if request.method == "GET":
@@ -48,9 +55,11 @@ def session_collection(request):
     return JsonResponse(serializers.session_to_dict(session), status=201)
 
 
+# Endpoint GET /api/sessions/. Validates the filter, sort and paging query parameters, then returns one page of matching sessions with the total match count and page count.
 def list_sessions(request):
     try:
         params = validators.parse_list_params(request.GET)
+        # print('params', params)
     except validators.ValidationFailed as exc:
         return error(exc.message)
 
@@ -66,6 +75,7 @@ def list_sessions(request):
     )
 
 
+# Endpoint GET /api/sessions/<id>/. Returns the session together with its count lines (sorted by sku), or 404 when the session does not exist.
 @require_http_methods(["GET"])
 def session_detail(request, session_id):
     session = find_session(session_id)
@@ -74,6 +84,9 @@ def session_detail(request, session_id):
     return JsonResponse(serializers.session_detail_to_dict(session))
 
 
+# Endpoint POST /api/sessions/<id>/lines/. Records a counter's quantity for one product in the session.
+# Only the session's counter may do this, and only while the session is open.
+# Returns 201 when a new line is created for the product and 200 when an existing line is recounted.
 @require_http_methods(["POST"])
 def record_line(request, session_id):
     session = find_session(session_id)
@@ -100,6 +113,7 @@ def record_line(request, session_id):
     return JsonResponse(serializers.line_to_dict(line), status=201 if created else 200)
 
 
+# Endpoint POST /api/sessions/<id>/submit/. The counter sends a finished count to review. Delegates the rule checks and the status change to approval.submit.
 @require_http_methods(["POST"])
 def submit(request, session_id):
     session = find_session(session_id)
@@ -112,6 +126,8 @@ def submit(request, session_id):
     return JsonResponse(serializers.session_to_dict(session))
 
 
+# Endpoint POST /api/sessions/<id>/approve/. A reviewer other than the counter approves a submitted session,
+# which applies the counted results to stock. Delegates the rule checks and the stock update to approval.approve.
 @require_http_methods(["POST"])
 def approve(request, session_id):
     session = find_session(session_id)
@@ -124,6 +140,7 @@ def approve(request, session_id):
     return JsonResponse(serializers.session_to_dict(session))
 
 
+# Endpoint POST /api/sessions/<id>/void/. Cancels a session that is still open or submitted. Stock levels are not changed. Delegates the checks to approval.void.
 @require_http_methods(["POST"])
 def void(request, session_id):
     session = find_session(session_id)
@@ -136,6 +153,7 @@ def void(request, session_id):
     return JsonResponse(serializers.session_to_dict(session))
 
 
+# Endpoint GET /api/summary/. Validates the from/to date range and returns the per-location shortage report for approved sessions in that range.
 @require_http_methods(["GET"])
 def summary(request):
     try:
