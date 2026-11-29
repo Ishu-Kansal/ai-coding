@@ -1,3 +1,5 @@
+# Converts a ReturnRequest to the JSON shape the API returns. Dates are ISO strings. decided_at is null until a
+# decision is made.
 def return_to_dict(ret):
     return {
         "id": ret.id,
@@ -14,6 +16,7 @@ def return_to_dict(ret):
     }
 
 
+# Converts a ReturnItem to JSON. Adds line_total_cents, which is quantity times unit price.
 def item_to_dict(item):
     return {
         "id": item.id,
@@ -25,6 +28,7 @@ def item_to_dict(item):
     }
 
 
+# Converts a StatusEvent (one history entry) to JSON.
 def event_to_dict(event):
     return {
         "from_status": event.from_status,
@@ -34,6 +38,7 @@ def event_to_dict(event):
     }
 
 
+# Full detail for one return: the return fields, plus its items and its status history.
 def return_detail(ret):
     data = return_to_dict(ret)
     data["items"] = [item_to_dict(item) for item in ret.items.all()]

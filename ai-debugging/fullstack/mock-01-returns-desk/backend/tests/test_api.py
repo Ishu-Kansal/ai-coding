@@ -70,7 +70,12 @@ class ReturnsApiTests(TestCase):
         self.assertEqual(ret.decided_at is None, False)
 
         self.assertEqual(self.transition(ret, "refunded").status_code, 409)
-        self.assertEqual(self.transition(ret, "cancelled").status_code, 200)
+        
+        cancel = self.transition(ret, "cancelled")
+        print("status:", cancel.status_code, "body:", cancel.json())
+        self.assertEqual(cancel.status_code, 200)
+        
+        
         events = [(e.from_status, e.to_status, e.actor) for e in StatusEvent.objects.filter(ret=ret)]
         self.assertEqual(
             events,
@@ -142,6 +147,8 @@ class ReturnsApiTests(TestCase):
         self.assertEqual(self.ids(listing), [e.id, c.id, b.id, a.id])
 
         search = self.client.get("/api/returns/", {"q": "MARIA"})
+        
+        self.assertEqual(search.status_code, 200)
         self.assertEqual(self.ids(search), [e.id, b.id, a.id])
 
         by_order = self.client.get("/api/returns/", {"q": "so-2001"})
