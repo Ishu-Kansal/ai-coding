@@ -1,3 +1,5 @@
+# URL routes for the help desk API: ticket list and create, ticket detail and edit, status change,
+# comments, and the SLA report.
 from django.urls import path
 
 from . import views

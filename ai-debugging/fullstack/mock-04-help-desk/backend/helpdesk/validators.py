@@ -1,3 +1,4 @@
+# Input validation: checks and normalizes request data. Failures raise ValidationFailed with a client-facing message.
 import re
 from datetime import date
 
@@ -9,18 +10,21 @@ MAX_PER_PAGE = 25
 MAX_TITLE = 80
 
 
+# Raised when input is invalid. Carries the message that is returned to the client.
 class ValidationFailed(Exception):
     def __init__(self, message):
         super().__init__(message)
         self.message = message
 
 
+# Requires a string value and returns it with surrounding whitespace removed.
 def _strict_text(value, field):
     if not isinstance(value, str):
         raise ValidationFailed(f"{field} must be text")
     return value.strip()
 
 
+# A ticket title is required. After trimming it must be non-empty and no longer than MAX_TITLE characters.
 def _title(value):
     title = _strict_text(value, "title") if value is not None else ""
     if not title:
@@ -30,6 +34,7 @@ def _title(value):
     return title
 
 
+# A requester name is required and must be non-empty text after trimming.
 def _requester(value):
     requester = _strict_text(value, "requester") if value is not None else ""
     if not requester:
@@ -37,12 +42,14 @@ def _requester(value):
     return requester
 
 
+# A priority must be one of the allowed priority values.
 def _priority(value):
     if value not in PRIORITIES:
         raise ValidationFailed("priority is not an allowed value")
     return value
 
 
+# Accepts only a YYYY-MM-DD string that forms a real calendar date, and returns it as a date.
 def parse_date(value, field):
     if not isinstance(value, str) or not DATE_PATTERN.match(value):
         raise ValidationFailed(f"{field} must be a date formatted YYYY-MM-DD")
@@ -52,6 +59,7 @@ def parse_date(value, field):
         raise ValidationFailed(f"{field} is not a real date")
 
 
+# Reads an integer query parameter. Returns default when the parameter is missing or empty.
 def _int_param(query, name, default):
     raw = query.get(name)
     if raw is None or raw == "":
@@ -62,6 +70,8 @@ def _int_param(query, name, default):
         raise ValidationFailed(f"{name} must be an integer")
 
 
+# Validates and normalizes data for a new ticket. Title and requester are required.
+# Description is optional and defaults to empty. Priority defaults to normal.
 def clean_new_ticket(data):
     return {
         "title": _title(data.get("title")),
@@ -71,18 +81,27 @@ def clean_new_ticket(data):
     }
 
 
-def clean_ticket_update(data):
+# Validates the fields sent in a ticket edit and returns only those changes. Title and description are included
+# only when present in the request. Priority and assignee are validated whenever present, but are included in the
+# changes only when they differ from the ticket's current values, so unchanged values are not logged or reapplied.
+def clean_ticket_update(data, ticket):
     changes = {}
     if "title" in data:
         changes["title"] = _title(data["title"])
-    changes["description"] = _strict_text(data.get("description", ""), "description")
+    if "description" in data:
+        changes["description"] = _strict_text(data["description"], "description")
     if "priority" in data:
-        changes["priority"] = _priority(data["priority"])
+        priority = _priority(data["priority"])
+        if priority != ticket.priority:
+            changes["priority"] = priority
     if "assignee" in data:
-        changes["assignee"] = _strict_text(data["assignee"], "assignee")
+        assignee = _strict_text(data["assignee"], "assignee")
+        if assignee != ticket.assignee:
+            changes["assignee"] = assignee
     return changes
 
 
+# Extracts the requested status from the body. It must be one of the allowed statuses.
 def parse_status(data):
     status = data.get("status")
     if status not in STATUSES:
@@ -90,6 +109,8 @@ def parse_status(data):
     return status
 
 
+# A comment body is required and must be non-blank after trimming. The internal flag defaults to false
+# and must be a true/false value. Returns the trimmed body and the flag.
 def parse_comment(data):
     body = data.get("body")
     if not isinstance(body, str) or not body.strip():
@@ -100,6 +121,9 @@ def parse_comment(data):
     return body.strip(), internal
 
 
+# Validates and normalizes ticket list query parameters into one dict used by the queries layer.
+# Defaults: sort "newest", page 1, 5 per page. per_page can be at most MAX_PER_PAGE.
+# Rejects a created_from that is after created_to. Missing text filters become empty strings.
 def parse_list_params(query):
     statuses = [s.strip() for s in query.get("status", "").split(",") if s.strip()]
     if any(s not in STATUSES for s in statuses):
@@ -147,6 +171,7 @@ def parse_list_params(query):
     }
 
 
+# Requires both "from" and "to" dates for a report and rejects a range where from is after to.
 def parse_range(query):
     start = parse_date(query.get("from"), "from")
     end = parse_date(query.get("to"), "to")

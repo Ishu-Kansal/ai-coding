@@ -1,3 +1,4 @@
+# Database models for the help desk: tickets, the comments on them, and an audit history of changes.
 from django.db import models
 from django.utils import timezone
 
@@ -6,6 +7,8 @@ STATUSES = ["open", "in_progress", "waiting", "resolved", "closed"]
 DONE_STATUSES = ("resolved", "closed")
 
 
+# A support request from a requester. Holds priority, status, assignee and the SLA due date.
+# resolved_at is set when the ticket is resolved. idempotency_key lets a repeated create match the same ticket.
 class Ticket(models.Model):
     title = models.CharField(max_length=80)
     description = models.TextField(blank=True, default="")
@@ -21,6 +24,7 @@ class Ticket(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+# A note written on a ticket by an author. The internal flag marks the note as internal.
 class Comment(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="comments")
     author = models.CharField(max_length=60)
@@ -29,6 +33,7 @@ class Comment(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
 
 
+# An audit record of one change to a ticket: what kind of change, old and new values, and who made it.
 class HistoryEvent(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="history")
     kind = models.CharField(max_length=20)
